@@ -4,6 +4,10 @@ All notable changes to iRacing Digital Teammate are documented here.
 
 The project uses semantic versioning. GitHub release tags use the `vX.Y.Z` format.
 
+## [2.10.0] - 2026-11-28
+
+- Refresh race calendar data from GitHub independently of app updates. Use the cached or bundled calendar when offline.
+
 ## [2.9.4] - 2026-11-28
 
 - Remember the selected Applications or Races view and all race filters across restarts and updates.

@@ -5,22 +5,30 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace DigitalDownforceSimRacing.IRacingTeammate
 {
     internal sealed class RaceView : TableLayoutPanel
     {
-        private readonly List<RaceEvent> races;
+        private List<RaceEvent> races;
+        private readonly RaceCalendarFeed calendarFeed;
+        private RaceCalendarSnapshot calendarSnapshot;
+        private DateTime nextCalendarCheckUtc;
+        private bool checkingCalendar;
+        private string calendarStatus;
+        private readonly string customSchedulePath;
         private readonly List<string> reminders;
         private readonly RaceFilterSettings filterSettings;
-        private readonly Button cars, carClasses, tracks, raceTypes;
+        private Button cars, carClasses, tracks, raceTypes;
+        private TableLayoutPanel filters;
         private readonly HashSet<string> selectedDisciplines = new HashSet<string>(StringComparer.Ordinal);
         private readonly FlowLayoutPanel raceList;
         private RaceEvent selectedRace;
         private readonly Label hint, status;
-        private readonly Button reminder;
-        private readonly string scheduleError;
+        private readonly Button reminder, refreshCalendar;
+        private string scheduleError;
         private static readonly CultureInfo Czech = CultureInfo.GetCultureInfo("cs-CZ");
         private DateTimeOffset nextRefreshAt;
         public event Action RemindersChanged;
@@ -34,34 +42,15 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
             if (filterSettings.Disciplines != null)
                 selectedDisciplines.UnionWith(filterSettings.Disciplines.Where(value => value != null &&
                     RaceSchedule.Disciplines.ContainsKey(value)));
-            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("RaceSchedule"))
-            using (var reader = new StreamReader(stream))
-                races = RaceSchedule.Parse(reader.ReadToEnd());
-            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("SeasonSchedule"))
-            using (var reader = new StreamReader(stream))
-                races.AddRange(RaceSchedule.Parse(reader.ReadToEnd()));
-
-            string customPath = Path.Combine(settingsDirectory, "race-schedule.json");
-            if (File.Exists(customPath))
+            customSchedulePath = Path.Combine(settingsDirectory, "race-schedule.json");
+            calendarFeed = new RaceCalendarFeed(settingsDirectory);
+            calendarSnapshot = calendarFeed.LoadCache();
+            if (calendarSnapshot != null)
             {
-                try
-                {
-                    List<RaceEvent> custom = RaceSchedule.Parse(File.ReadAllText(customPath));
-                    var bundled = races.ToDictionary(race => race.Id);
-                    foreach (RaceEvent race in custom)
-                    {
-                        RaceEvent original;
-                        if (!race.Categories.Any(RaceSchedule.Disciplines.ContainsKey) &&
-                            bundled.TryGetValue(race.Id, out original))
-                            race.Categories = race.Categories.Concat(
-                                original.Categories.Where(RaceSchedule.Disciplines.ContainsKey)).ToArray();
-                    }
-                    var ids = new HashSet<string>(custom.Select(race => race.Id));
-                    races.RemoveAll(race => ids.Contains(race.Id));
-                    races.AddRange(custom);
-                }
-                catch (Exception) { scheduleError = "Vlastní rozpis nelze načíst. Zkontroluj soubor race-schedule.json."; }
+                DateTime checkedUtc = calendarFeed.LastCheckedUtc;
+                if (checkedUtc <= DateTime.UtcNow) nextCalendarCheckUtc = checkedUtc.AddDays(1);
             }
+            LoadRaces();
 
             Dock = DockStyle.Fill;
             Margin = Padding.Empty;
@@ -73,27 +62,8 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
             RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
             RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
 
-            var filters = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 2, Margin = Padding.Empty };
-            for (int i = 0; i < 4; i++) filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
-            filters.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-            filters.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             DateTimeOffset now = initialTime ?? DateTimeOffset.UtcNow;
-            var upcoming = races.Where(race => race.Upcoming(now)).ToList();
-            Button disciplines = AddFilter(filters, 0, 0, "Hlavní kategorie", RaceSchedule.Disciplines.Keys,
-                value => RaceSchedule.Disciplines[value], selectedDisciplines);
-            disciplines.BackColor = Livery.Surface;
-            disciplines.FlatAppearance.BorderColor = Livery.Gold;
-            disciplines.FlatAppearance.BorderSize = 1;
-            disciplines.TextAlign = ContentAlignment.MiddleLeft;
-            disciplines.Padding = new Padding(12, 0, 12, 0);
-            filters.SetColumnSpan(disciplines, filters.ColumnCount);
-            carClasses = AddFilter(filters, 0, 1, "Třída aut", upcoming.SelectMany(race => race.CarClasses),
-                initialValue: filterSettings.CarClass);
-            cars = AddFilter(filters, 1, 1, "Auto", upcoming.SelectMany(race => race.Cars), initialValue: filterSettings.Car);
-            tracks = AddFilter(filters, 2, 1, "Trať", upcoming.Select(race => race.Track), initialValue: filterSettings.Track);
-            raceTypes = AddFilter(filters, 3, 1, "Typ závodu", upcoming.SelectMany(race => race.Categories)
-                .Where(category => !RaceSchedule.Disciplines.ContainsKey(category)), initialValue: filterSettings.RaceType);
-            Controls.Add(filters, 0, 0);
+            RebuildFilters(now);
 
             status = MakeLabel();
             Controls.Add(status, 0, 1);
@@ -110,10 +80,13 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
             var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, WrapContents = false };
             reminder = new LiveryButton("Připomenout registraci", Livery.SurfaceLight, Livery.Text, 182);
             var open = new LiveryButton("Otevřít iRacing", Livery.Gold, Livery.Text, 135);
+            refreshCalendar = new LiveryButton("Obnovit rozpis", Livery.SurfaceLight, Livery.Text, 138);
             actions.Controls.Add(reminder);
             actions.Controls.Add(open);
+            actions.Controls.Add(refreshCalendar);
             Controls.Add(actions, 0, 4);
             open.Click += delegate { openIRacing(); };
+            refreshCalendar.Click += delegate { CheckCalendar(false); };
             reminder.Click += delegate
             {
                 RaceEvent race = selectedRace;
@@ -123,6 +96,104 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
                 UpdateSelection(DateTimeOffset.UtcNow);
             };
             RefreshRows(now);
+        }
+
+        private static List<RaceEvent> ReadBundled(string resource)
+        {
+            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
+            using (var reader = new StreamReader(stream))
+                return RaceSchedule.Parse(reader.ReadToEnd());
+        }
+
+        private void LoadRaces()
+        {
+            races = calendarSnapshot == null ? ReadBundled("RaceSchedule").Concat(ReadBundled("SeasonSchedule")).ToList() :
+                new List<RaceEvent>(calendarSnapshot.Races);
+            scheduleError = null;
+            if (!File.Exists(customSchedulePath)) return;
+            try
+            {
+                List<RaceEvent> custom = RaceSchedule.Parse(File.ReadAllText(customSchedulePath));
+                var bundled = races.ToDictionary(race => race.Id);
+                foreach (RaceEvent race in custom)
+                {
+                    RaceEvent original;
+                    if (!race.Categories.Any(RaceSchedule.Disciplines.ContainsKey) &&
+                        bundled.TryGetValue(race.Id, out original))
+                        race.Categories = race.Categories.Concat(original.Categories.Where(RaceSchedule.Disciplines.ContainsKey)).ToArray();
+                }
+                var ids = new HashSet<string>(custom.Select(race => race.Id));
+                races.RemoveAll(race => ids.Contains(race.Id));
+                races.AddRange(custom);
+            }
+            catch (Exception) { scheduleError = "Vlastní rozpis nelze načíst. Zkontroluj soubor race-schedule.json."; }
+        }
+
+        private void RebuildFilters(DateTimeOffset now)
+        {
+            if (filters != null) filters.Dispose();
+            filters = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 2, Margin = Padding.Empty };
+            for (int i = 0; i < 4; i++) filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+            filters.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+            filters.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            var upcoming = races.Where(race => race.Upcoming(now)).ToList();
+            Button disciplines = AddFilter(filters, 0, 0, "Hlavní kategorie", RaceSchedule.Disciplines.Keys,
+                value => RaceSchedule.Disciplines[value], selectedDisciplines);
+            disciplines.BackColor = Livery.Surface;
+            disciplines.FlatAppearance.BorderColor = Livery.Gold;
+            disciplines.FlatAppearance.BorderSize = 1;
+            disciplines.TextAlign = ContentAlignment.MiddleLeft;
+            disciplines.Padding = new Padding(12, 0, 12, 0);
+            filters.SetColumnSpan(disciplines, filters.ColumnCount);
+            carClasses = AddFilter(filters, 0, 1, "Třída aut", upcoming.SelectMany(race => race.CarClasses),
+                initialValue: filterSettings.CarClass);
+            cars = AddFilter(filters, 1, 1, "Auto", upcoming.SelectMany(race => race.Cars), initialValue: filterSettings.Car);
+            tracks = AddFilter(filters, 2, 1, "Trať", upcoming.Select(race => race.Track), initialValue: filterSettings.Track);
+            raceTypes = AddFilter(filters, 3, 1, "Typ závodu", upcoming.SelectMany(race => race.Categories)
+                .Where(category => !RaceSchedule.Disciplines.ContainsKey(category)), initialValue: filterSettings.RaceType);
+            Controls.Add(filters, 0, 0);
+        }
+
+        internal void CheckCalendar(bool automatic)
+        {
+            Form host = FindForm();
+            if (host == null || checkingCalendar || (automatic && DateTime.UtcNow < nextCalendarCheckUtc)) return;
+            checkingCalendar = true;
+            refreshCalendar.Enabled = false;
+            refreshCalendar.Text = "Ověřuji rozpis…";
+            RaceCalendarSnapshot previous = calendarSnapshot;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                RaceCalendarSnapshot result = null;
+                try { result = calendarFeed.Refresh(previous); }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Race calendar refresh failed: " + ex.Message); }
+                try
+                {
+                    host.BeginInvoke(new Action(delegate
+                    {
+                        if (IsDisposed) return;
+                        checkingCalendar = false;
+                        refreshCalendar.Enabled = true;
+                        refreshCalendar.Text = "Obnovit rozpis";
+                        nextCalendarCheckUtc = DateTime.UtcNow.AddHours(result == null ? 1 : 24);
+                        if (!automatic)
+                            calendarStatus = result == null ? "Obnovení selhalo. Zobrazuje se poslední dostupný rozpis." :
+                                Object.ReferenceEquals(result, previous) ? "Na GitHubu je stejný rozpis." : "Rozpis byl obnoven.";
+                        else if (result != null)
+                            calendarStatus = null;
+                        if (result != null && !Object.ReferenceEquals(result, previous))
+                        {
+                            string selectedId = selectedRace == null ? null : selectedRace.Id;
+                            calendarSnapshot = result;
+                            LoadRaces();
+                            selectedRace = races.FirstOrDefault(race => race.Id == selectedId);
+                            RebuildFilters(DateTimeOffset.UtcNow);
+                        }
+                        RefreshRows(DateTimeOffset.UtcNow);
+                    }));
+                }
+                catch (InvalidOperationException) { }
+            });
         }
 
         internal void RefreshRows(DateTimeOffset now)
@@ -160,7 +231,7 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
                 string caption = FormatRace(race, now, start);
                 if (row.Text != caption) row.Text = caption;
             }
-            status.Text = scheduleError ?? (visible.Count == 0 ? "Žádné termíny pro tento výběr. Zkus změnit filtry." :
+            status.Text = scheduleError ?? calendarStatus ?? (visible.Count == 0 ? "Žádné termíny pro tento výběr. Zkus změnit filtry." :
                 "Termíny: " + visible.Count + "   ·   Přesné časy jsou místní.");
             UpdateSelection(now);
         }
@@ -261,6 +332,7 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
                     filterSettings.Track = tracks.Tag as string;
                     filterSettings.RaceType = raceTypes.Tag as string;
                     if (FiltersChanged != null) FiltersChanged();
+                    calendarStatus = null;
                     RefreshRows(DateTimeOffset.UtcNow);
                 };
                 menu.Items.Add(item);

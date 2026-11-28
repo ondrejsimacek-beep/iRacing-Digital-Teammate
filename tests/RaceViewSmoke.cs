@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Windows.Forms;
 using DigitalDownforceSimRacing.IRacingTeammate;
 
@@ -22,6 +23,7 @@ internal static class RaceViewSmoke
         var definitions = new List<AppDefinition> { new AppDefinition { Key = "smoke-app", CandidatePaths = new string[0] } };
         preferences.Apps.Add(new AppSetting { Key = "smoke-app", Hidden = true, DelaySeconds = 9 });
         Directory.CreateDirectory(settingsDirectory);
+        TestCalendarFeed(settingsDirectory, opening);
         using (var host = new Form { ClientSize = new Size(755, 400), BackColor = Livery.Background,
             Font = new Font("Segoe UI", 9), StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000) })
         using (var view = new RaceView(settingsDirectory, reminders, preferences.RaceFilters, delegate { opened++; }, opening))
@@ -176,7 +178,57 @@ internal static class RaceViewSmoke
         File.Delete(Path.Combine(settingsDirectory, "settings.xml"));
         File.Delete(Path.Combine(settingsDirectory, "settings.xml.bak"));
         Directory.Delete(settingsDirectory);
-        Console.WriteLine("PASS: major disciplines, combined race filters, multiclass, reminders and Open iRacing.");
+        Console.WriteLine("PASS: calendar refresh, offline cache, live race filters, settings and reminders.");
+    }
+
+    private static void TestCalendarFeed(string directory, DateTimeOffset opening)
+    {
+        string season, specials;
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("SeasonSchedule"))
+        using (var reader = new StreamReader(stream)) season = reader.ReadToEnd();
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("RaceSchedule"))
+        using (var reader = new StreamReader(stream)) specials = reader.ReadToEnd();
+        string revision = new string('a', 40);
+        var downloads = new List<string>();
+        var feed = new RaceCalendarFeed(directory, url =>
+        {
+            downloads.Add(url);
+            if (url.EndsWith("/main")) return "{\"object\":{\"sha\":\"" + revision + "\"}}";
+            if (!url.Contains("/" + revision + "/")) throw new Exception("Both feeds must use the same pinned revision.");
+            return url.EndsWith("season-schedule.json") ? season : specials;
+        });
+        string cache = Path.Combine(directory, "calendar-cache.json");
+        RaceCalendarSnapshot original = feed.Refresh(null);
+        if (downloads.Count != 3 || original.Races.Count < 100 ||
+            !Object.ReferenceEquals(original, feed.Refresh(original)) || downloads.Count != 4 ||
+            feed.LoadCache().Revision != revision)
+            throw new Exception("Calendar should be cached and unchanged revisions should skip data downloads.");
+        revision = new string('b', 40);
+        specials = specials.Replace("Creventic 992 Endurance Cup", "Updated Creventic 992 Endurance Cup");
+        RaceCalendarSnapshot updated = feed.Refresh(original);
+        if (!updated.Races.Any(race => race.Name == "Updated Creventic 992 Endurance Cup") || updated.Revision != revision)
+            throw new Exception("A new calendar revision must replace the old races.");
+
+        using (var offline = new RaceView(directory, new List<string>(),
+            new RaceFilterSettings { CarClass = "Porsche Cup", Track = "Spa-Francorchamps" }, delegate { }, opening))
+        {
+            var list = offline.Controls.OfType<FlowLayoutPanel>().Single(panel => panel.AutoScroll);
+            if (list.Controls.Count != 1 || !list.Controls[0].Text.Contains("Updated Creventic"))
+                throw new Exception("The offline app must open with cached data and restored filters.");
+        }
+        string saved = File.ReadAllText(cache);
+        revision = new string('c', 40);
+        season = "[]";
+        try
+        {
+            feed.Refresh(updated);
+            throw new Exception("An incomplete calendar was accepted.");
+        }
+        catch (InvalidDataException) { }
+        if (saved != File.ReadAllText(cache)) throw new Exception("An invalid download changed the last good calendar.");
+        File.WriteAllText(cache, "{}");
+        if (feed.LoadCache() != null) throw new Exception("An invalid cache must fall back to bundled data.");
+        File.Delete(cache);
     }
 
     private static void Pick(Button filter, string value)

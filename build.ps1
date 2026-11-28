@@ -69,6 +69,7 @@ $sources = @(
     (Join-Path $projectDir 'LauncherCore.cs'),
     (Join-Path $projectDir 'LauncherForm.cs'),
     (Join-Path $projectDir 'RaceSchedule.cs'),
+    (Join-Path $projectDir 'RaceCalendarFeed.cs'),
     (Join-Path $projectDir 'RaceView.cs')
 )
 $outputExe = Join-Path $outputDir 'iRacing Digital Teammate.exe'
