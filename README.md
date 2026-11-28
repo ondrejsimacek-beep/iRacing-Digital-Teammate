@@ -51,6 +51,43 @@ came from this repository's Releases page before running it.
 - Persistent settings under `%APPDATA%\DDS\iRacing Digital Teammate`, with automatic
   migration from earlier branded releases.
 
+## Race schedule
+
+Use **Aplikace / Závody** to switch between the launcher and the race schedule.
+The race view filters by discipline, car class, car, track and race type and displays published start times
+in the Windows local time zone. **Připomenout registraci** saves a reminder for the
+selected slot. Teammate can show it from the tray while it is running. When Teammate
+starts after registration has opened, it shows pending reminders for races that
+have yet to start. **Otevřít iRacing** opens the official client for registration.
+In **Hlavní kategorie**, check any combination of disciplines. **Vše** clears that filter.
+
+The included calendar covers 160 series from the official 2026 Season 4 PDF,
+plus the remaining published 2026 Special Events.
+Multiclass rounds appear under every supported car class in their lineup. Regular
+rounds show a date range and the published race frequency. An explicit
+recurring timetable shows the next start, and selected endurance series
+show individual UTC slots converted to local time. The list displays race lengths
+in minutes or laps and a countdown wherever the next start can be determined.
+Reminders follow the published registration opening time when available. For a
+specific start without a registration time, users can set a reminder 30 minutes
+before the race. The calendar is a snapshot and excludes
+live Hosted and private league sessions.
+To add or correct entries, copy `race-schedule.json` from the repository into
+the folder opened by **Open config**, edit it, and restart Teammate. Entries with
+the same ID replace bundled entries. Keep IDs stable when correcting the same
+slot and specify exact times in UTC. See the
+[official Special Events calendar](https://www.iracing.com/special-events/) and
+[Creventic 992 event details](https://www.iracing.com/this-week-iracing-creventic-992-endurance-cup-special-event/).
+
+To update the bundled season, review the
+[official season PDF](https://members-assets.iracing.com/public/schedulepdf/SeasonSchedule.pdf)
+and run `node tools/import-season-schedule.cjs <pdf-extraction.json> <weekly-cars.json>`.
+The Season 4 inputs were the
+[November PDF extraction](https://github.com/Girgetto/iracing-calendar/blob/b1f19f8a06b8302c30954fce6a7178aa5c76d032/data/iracing-season-data.json)
+and [weekly car and track corrections](https://github.com/SpeedoMacMuffin/iracingSchedule/blob/8aee0af3b1f0c55c78cc4d5e663a57ef8b1eb739/schedule.json)
+for the three rotating-car series and rounds for AMSOIL USAC. The importer uses the published frequency for
+timeslots. Simulated dates and times in the PDF refer to in-sim conditions.
+
 ## Supported software
 
 iRacing, Crew Chief V4, Trading Paints, Garage61, DDS Telemetry Coach, irDashies, Edge Overlays,

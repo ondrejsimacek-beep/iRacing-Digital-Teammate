@@ -5,6 +5,7 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -38,6 +39,8 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
         private readonly Dictionary<string, AppCard> cards;
         private readonly HashSet<string> externalCleanupForSession = new HashSet<string>();
         private readonly FlowLayoutPanel cardsFlow;
+        private readonly RaceView raceView;
+        private readonly Action<bool> showRaces;
         private readonly Label activityLabel;
         private readonly Label stackStatusLabel;
         private readonly LiveryButton startButton;
@@ -62,6 +65,7 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
         private UpdateCheckResult pendingUpdate;
         private bool exitRequested;
         private bool trayHintShown;
+        private bool raceBalloon;
 
         public LauncherForm(bool previewMode, bool startMinimized)
         {
@@ -111,7 +115,7 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
             main.RowCount = 4;
             main.ColumnCount = 1;
             main.RowStyles.Add(new RowStyle(SizeType.Absolute, 166F));
-            main.RowStyles.Add(new RowStyle(SizeType.Absolute, 82F));
+            main.RowStyles.Add(new RowStyle(SizeType.Absolute, 50F));
             main.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             main.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
             shell.Controls.Add(main, 1, 0);
@@ -121,10 +125,47 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
             hero.Margin = new Padding(0, 0, 0, 14);
             main.Controls.Add(hero, 0, 0);
 
+            var viewButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, WrapContents = false };
+            var appsButton = new LiveryButton("Aplikace", Livery.SurfaceLight, Livery.Text, 118);
+            var racesButton = new LiveryButton("Závody", Livery.SurfaceLight, Livery.Text, 118);
+            viewButtons.Controls.Add(appsButton);
+            viewButtons.Controls.Add(racesButton);
+            main.Controls.Add(viewButtons, 0, 1);
+
+            var content = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+            main.Controls.Add(content, 0, 2);
+            var appsView = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
+            appsView.RowStyles.Add(new RowStyle(SizeType.Absolute, 82F));
+            appsView.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            content.Controls.Add(appsView);
+            raceView = new RaceView(store.DirectoryPath, settings.RaceReminders, settings.RaceFilters, OpenIRacingForRace);
+            raceView.RemindersChanged += SaveSettings;
+            raceView.FiltersChanged += SaveSettings;
+            content.Controls.Add(raceView);
+            showRaces = delegate(bool show)
+            {
+                appsView.Visible = !show;
+                raceView.Visible = show;
+                appsButton.ForeColor = show ? Livery.Text : Livery.GoldBright;
+                racesButton.ForeColor = show ? Livery.GoldBright : Livery.Text;
+                appsButton.FlatAppearance.BorderSize = show ? 0 : 1;
+                racesButton.FlatAppearance.BorderSize = show ? 1 : 0;
+                appsButton.FlatAppearance.BorderColor = Livery.Gold;
+                racesButton.FlatAppearance.BorderColor = Livery.Gold;
+                if (show)
+                {
+                    raceView.BringToFront();
+                    raceView.RefreshRows(DateTimeOffset.UtcNow);
+                }
+            };
+            appsButton.Click += delegate { SelectView(false); };
+            racesButton.Click += delegate { SelectView(true); };
+            showRaces(!previewMode && settings.ShowRaces);
+
             Panel actions = new Panel();
             actions.Dock = DockStyle.Fill;
             actions.BackColor = Livery.Background;
-            main.Controls.Add(actions, 0, 1);
+            appsView.Controls.Add(actions, 0, 0);
 
             stackStatusLabel = new Label();
             stackStatusLabel.Text = "RACE STACK";
@@ -178,7 +219,7 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
             cardsFlow.BackColor = Livery.Background;
             cardsFlow.Padding = new Padding(0, 2, 0, 8);
             cardsFlow.Margin = new Padding(0);
-            main.Controls.Add(cardsFlow, 0, 2);
+            appsView.Controls.Add(cardsFlow, 0, 1);
             cardsFlow.Resize += delegate { ResizeCards(); };
 
             foreach (AppDefinition definition in definitions)
@@ -190,7 +231,7 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
                     AppCard clicked = (AppCard)sender;
                     StartApps(new List<AppDefinition> { clicked.Definition });
                 };
-                card.ToggleChanged += delegate { store.Save(settings); UpdateStackStatus(); };
+                card.ToggleChanged += delegate { SaveSettings(); UpdateStackStatus(); };
                 card.ExternalStopChanged += delegate(object sender, EventArgs e)
                 {
                     AppCard changed = (AppCard)sender;
@@ -240,6 +281,7 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
             activityLabel.Size = new Size(770, 20);
             activityLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             activity.Controls.Add(activityLabel);
+            if (store.Error != null) SetActivity(store.Error, Livery.Error);
 
             LinkLabel sessionLogLink = new LinkLabel();
             sessionLogLink.Text = "LAST SESSION";
@@ -258,7 +300,7 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
 
             refreshTimer = new System.Windows.Forms.Timer();
             refreshTimer.Interval = 1200;
-            refreshTimer.Tick += delegate { RefreshStatuses(); };
+            refreshTimer.Tick += delegate { RefreshStatuses(); CheckRaceReminders(); };
             refreshTimer.Start();
 
             automaticUpdateTimer = new System.Windows.Forms.Timer();
@@ -281,6 +323,21 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
                 if (!previewMode)
                     BeginInvoke(new MethodInvoker(StartAutomaticUpdateCheck));
             };
+        }
+
+        private void SelectView(bool show)
+        {
+            showRaces(show);
+            if (settings.ShowRaces == show) return;
+            settings.ShowRaces = show;
+            SaveSettings();
+        }
+
+        private void SaveSettings()
+        {
+            if (previewMode) return;
+            store.Save(settings);
+            if (store.Error != null) SetActivity(store.Error, Livery.Error);
         }
 
         private Control BuildSidebar()
@@ -579,6 +636,7 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
             }
             if (trayIcon != null)
             {
+                raceBalloon = false;
                 trayIcon.ShowBalloonTip(8000, "iRacing Digital Teammate update",
                     "Version " + update.LatestVersion + " is available. Click to review it.",
                     ToolTipIcon.Info);
@@ -728,6 +786,48 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
             {
                 return FindSetting(definition.Key).Enabled;
             }).ToList());
+        }
+
+        private void OpenIRacingForRace()
+        {
+            foreach (var process in System.Diagnostics.Process.GetProcessesByName("iRacingUI"))
+            using (process)
+            {
+                IntPtr window = process.MainWindowHandle;
+                if (window == IntPtr.Zero) continue;
+                if (IsIconic(window)) ShowWindow(window, 9);
+                SetForegroundWindow(window);
+            }
+            AppDefinition iracing = definitions.First(app => app.Key == "iracing");
+            if (processes.IsRunning(iracing)) return;
+            if (operationRunning)
+            {
+                SetActivity("Počkej na dokončení právě probíhající operace.", Livery.GoldBright);
+                return;
+            }
+            StartApps(new List<AppDefinition> { iracing });
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr window);
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr window, int command);
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr window);
+
+        private void CheckRaceReminders()
+        {
+            if (trayIcon == null) return;
+            List<RaceEvent> due = raceView.TakeDueReminders(DateTimeOffset.UtcNow);
+            if (due.Count == 0) return;
+            raceBalloon = true;
+            bool confirmed = due.All(race => race.Registration.HasValue);
+            string message = due.Count == 1 ? due[0].Name + " · start v " +
+                due[0].Start.Value.LocalDateTime.ToString("HH:mm") :
+                confirmed ? "Otevřela se registrace pro " + due.Count + " závodů." :
+                "Připomínky pro " + due.Count + " závodů. Registraci ověř v iRacing.";
+            trayIcon.ShowBalloonTip(8000, confirmed ? "iRacing · Registrace otevřena" : "iRacing · Připomínka závodu",
+                message, ToolTipIcon.Info);
         }
 
         private void StartApps(List<AppDefinition> selected)
@@ -1114,7 +1214,12 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
             trayIcon.ContextMenuStrip = menu;
             trayIcon.Visible = true;
             trayIcon.DoubleClick += delegate { RestoreFromTray(); };
-            trayIcon.BalloonTipClicked += delegate { OfferPendingUpdate(); };
+            trayIcon.BalloonTipClicked += delegate
+            {
+                if (!raceBalloon) { OfferPendingUpdate(); return; }
+                RestoreFromTray();
+                showRaces(true);
+            };
 
             Resize += delegate
             {
@@ -1152,6 +1257,7 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
             ShowInTaskbar = false;
             if (showHint && !trayHintShown && trayIcon != null)
             {
+                raceBalloon = false;
                 trayIcon.ShowBalloonTip(2500, "iRacing Digital Teammate",
                     "Teammate is still running and waiting for an iRacing session.", ToolTipIcon.Info);
                 trayHintShown = true;

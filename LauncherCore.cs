@@ -27,15 +27,32 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
         public string UpdateRepository { get; set; }
         public bool AutoModeEnabled { get; set; }
         public DateTime LastAutomaticUpdateCheckUtc { get; set; }
+        public List<string> RaceReminders { get; set; }
+        public RaceFilterSettings RaceFilters { get; set; }
+        public bool ShowRaces { get; set; }
 
         public LauncherSettings()
         {
             Apps = new List<AppSetting>();
+            RaceReminders = new List<string>();
+            RaceFilters = new RaceFilterSettings();
             DefaultDelaySeconds = 2;
             UpdateRepository = "";
             AutoModeEnabled = true;
             LastAutomaticUpdateCheckUtc = DateTime.MinValue;
         }
+    }
+
+    [Serializable]
+    public class RaceFilterSettings
+    {
+        public List<string> Disciplines { get; set; }
+        public string CarClass { get; set; }
+        public string Car { get; set; }
+        public string Track { get; set; }
+        public string RaceType { get; set; }
+
+        public RaceFilterSettings() { Disciplines = new List<string>(); }
     }
 
     [Serializable]
@@ -301,16 +318,22 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
         private readonly string directory;
         private readonly string filePath;
         private readonly string legacyFilePath;
+        private readonly string backupPath;
+        private bool keepBackup;
+        private bool profileUnreadable;
 
         public string DirectoryPath { get { return directory; } }
+        public string Error { get; private set; }
 
-        public SettingsStore()
+        public SettingsStore() : this(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DDS", "iRacing Digital Teammate"), true) { }
+
+        internal SettingsStore(string settingsDirectory, bool useLegacy = false)
         {
-            directory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "DDS",
-                "iRacing Digital Teammate");
+            directory = settingsDirectory;
             filePath = Path.Combine(directory, "settings.xml");
+            backupPath = filePath + ".bak";
+            if (!useLegacy) return;
             string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             string previousDdsPath = Path.Combine(roaming, "DDS", "iRacing Teammate", "settings.xml");
             string legacyBrandDirectory = "Sna" + "ils Motorsport";
@@ -320,22 +343,21 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
 
         public LauncherSettings Load(List<AppDefinition> definitions)
         {
-            LauncherSettings settings = null;
-            try
-            {
-                string sourceFile = File.Exists(filePath) ? filePath : legacyFilePath;
-                if (File.Exists(sourceFile))
-                {
-                    XmlSerializer serializer = new XmlSerializer(typeof(LauncherSettings));
-                    using (FileStream stream = File.OpenRead(sourceFile))
-                        settings = (LauncherSettings)serializer.Deserialize(stream);
-                }
-            }
-            catch { settings = null; }
-
+            LauncherSettings settings = ReadProfile(filePath);
+            keepBackup = settings == null;
+            if (settings == null) settings = ReadProfile(backupPath);
+            bool hasProfile = File.Exists(filePath) || File.Exists(backupPath);
+            if (settings == null && !hasProfile) settings = ReadProfile(legacyFilePath);
+            profileUnreadable = settings == null && hasProfile;
+            if (profileUnreadable)
+                Error = "Nastavení se nepodařilo načíst. Původní soubory jsou v nabídce Open config.";
             if (settings == null) settings = new LauncherSettings();
+
+            if (settings.RaceFilters == null) settings.RaceFilters = new RaceFilterSettings();
+            if (settings.RaceReminders == null) settings.RaceReminders = new List<string>();
+            if (settings.Apps == null) settings.Apps = new List<AppSetting>();
             HashSet<string> supportedKeys = new HashSet<string>(definitions.Select(delegate(AppDefinition item) { return item.Key; }));
-            settings.Apps.RemoveAll(delegate(AppSetting item) { return !supportedKeys.Contains(item.Key); });
+            settings.Apps.RemoveAll(delegate(AppSetting item) { return item == null || !supportedKeys.Contains(item.Key); });
             foreach (AppDefinition definition in definitions)
             {
                 AppSetting item = settings.Apps.FirstOrDefault(delegate(AppSetting app) { return app.Key == definition.Key; });
@@ -362,16 +384,43 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
 
         public void Save(LauncherSettings settings)
         {
+            if (profileUnreadable) return;
+            string temp = filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 Directory.CreateDirectory(directory);
-                string temp = filePath + ".tmp";
                 XmlSerializer serializer = new XmlSerializer(typeof(LauncherSettings));
-                using (FileStream stream = File.Create(temp)) serializer.Serialize(stream, settings);
-                if (File.Exists(filePath)) File.Delete(filePath);
-                File.Move(temp, filePath);
+                using (FileStream stream = new FileStream(temp, FileMode.CreateNew))
+                {
+                    serializer.Serialize(stream, settings);
+                    stream.Flush(true);
+                }
+                if (File.Exists(filePath)) File.Replace(temp, filePath, keepBackup ? null : backupPath);
+                else File.Move(temp, filePath);
+                keepBackup = false;
+                Error = null;
             }
-            catch { }
+            catch (Exception)
+            {
+                Error = "Nastavení se nepodařilo uložit.";
+                try { File.Delete(temp); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+
+        private static LauncherSettings ReadProfile(string path)
+        {
+            if (!File.Exists(path)) return null;
+            try
+            {
+                XmlSerializer serializer = new XmlSerializer(typeof(LauncherSettings));
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+                    return (LauncherSettings)serializer.Deserialize(stream);
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (InvalidOperationException) { return null; }
         }
     }
 
