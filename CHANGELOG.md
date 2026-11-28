@@ -4,6 +4,41 @@ All notable changes to iRacing Digital Teammate are documented here.
 
 The project uses semantic versioning. GitHub release tags use the `vX.Y.Z` format.
 
+## [2.9.4] - 2026-11-28
+
+- Remember the selected Applications or Races view and all race filters across restarts and updates.
+- Replace settings atomically and recover the last readable profile if the primary file is damaged.
+
+## [2.9.3] - 2026-11-28
+
+- Show published race lengths in time or laps and add a live countdown for exact and unambiguous recurring starts.
+
+## [2.9.2] - 2026-11-28
+
+- Allow multiple disciplines to be selected together in the primary race filter.
+
+## [2.9.1] - 2026-11-28
+
+- Add a primary filter for iRacing disciplines, including Open Wheeler and Oval, alongside the existing race-type and car-class filters.
+
+## [2.9.0] - 2026-11-28
+
+- Include upcoming rounds from the public 2026 Season 4 schedule alongside Special Events.
+- Filter by car class across multiclass series and show published endurance starts in local time.
+
+## [2.8.1] - 2026-11-28
+
+### Fixed
+
+- Show races as clickable rows with a visible selection and use button menus for race filters.
+
+## [2.8.0] - 2026-11-28
+
+### Added
+
+- Race view for selected Special Events and endurance races, with car, track and
+  category filters, registration reminders and an action to open iRacing.
+
 ## [2.7.0] - 2026-11-23
 
 ### Changed

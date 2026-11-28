@@ -67,7 +67,9 @@ $sources = @(
     $generatedVersionPath,
     (Join-Path $projectDir 'Program.cs'),
     (Join-Path $projectDir 'LauncherCore.cs'),
-    (Join-Path $projectDir 'LauncherForm.cs')
+    (Join-Path $projectDir 'LauncherForm.cs'),
+    (Join-Path $projectDir 'RaceSchedule.cs'),
+    (Join-Path $projectDir 'RaceView.cs')
 )
 $outputExe = Join-Path $outputDir 'iRacing Digital Teammate.exe'
 $outputArgument = '/out:' + $outputExe
@@ -80,6 +82,8 @@ $updateRepositoryArgument = '/resource:' + $updateRepositoryPath + ',UpdateRepos
     $logoResourceArgument `
     $bannerResourceArgument `
     $updateRepositoryArgument `
+    ('/resource:' + (Join-Path $projectDir 'race-schedule.json') + ',RaceSchedule') `
+    ('/resource:' + (Join-Path $projectDir 'season-schedule.json') + ',SeasonSchedule') `
     /reference:System.dll `
     /reference:System.Core.dll `
     /reference:System.Drawing.dll `

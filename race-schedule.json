@@ -1,0 +1,57 @@
+[
+  {
+    "Id": "2026-creventic-992-spa-1", "Name": "Creventic 992 Endurance Cup",
+    "Track": "Spa-Francorchamps", "Cars": ["Porsche 911 Cup (992.2)"],
+    "CarClasses": ["Porsche Cup"],
+    "RaceMinutes": 720,
+    "Categories": ["Sports Car", "Special Events", "Endurance"],
+    "StartUtc": "2026-11-27T22:00:00Z", "RegistrationUtc": "2026-11-27T21:00:00Z"
+  },
+  {
+    "Id": "2026-creventic-992-spa-2", "Name": "Creventic 992 Endurance Cup",
+    "Track": "Spa-Francorchamps", "Cars": ["Porsche 911 Cup (992.2)"],
+    "CarClasses": ["Porsche Cup"],
+    "RaceMinutes": 720,
+    "Categories": ["Sports Car", "Special Events", "Endurance"],
+    "StartUtc": "2026-11-28T07:00:00Z", "RegistrationUtc": "2026-11-28T06:00:00Z"
+  },
+  {
+    "Id": "2026-creventic-992-spa-3", "Name": "Creventic 992 Endurance Cup",
+    "Track": "Spa-Francorchamps", "Cars": ["Porsche 911 Cup (992.2)"],
+    "CarClasses": ["Porsche Cup"],
+    "RaceMinutes": 720,
+    "Categories": ["Sports Car", "Special Events", "Endurance"],
+    "StartUtc": "2026-11-28T12:00:00Z", "RegistrationUtc": "2026-11-28T11:00:00Z"
+  },
+  {
+    "Id": "2026-creventic-992-spa-4", "Name": "Creventic 992 Endurance Cup",
+    "Track": "Spa-Francorchamps", "Cars": ["Porsche 911 Cup (992.2)"],
+    "CarClasses": ["Porsche Cup"],
+    "RaceMinutes": 720,
+    "Categories": ["Sports Car", "Special Events", "Endurance"],
+    "StartUtc": "2026-11-28T16:00:00Z", "RegistrationUtc": "2026-11-28T15:00:00Z"
+  },
+  {
+    "Id": "2026-winter-derby", "Name": "Winter Derby",
+    "Track": "Five Flags Speedway", "Cars": ["Super Late Model"],
+    "CarClasses": ["Super Late Model"],
+    "RaceLaps": 300,
+    "Categories": ["Oval", "Special Events"],
+    "FirstDate": "2026-12-02", "LastDate": "2026-12-07"
+  },
+  {
+    "Id": "2026-chili-bowl", "Name": "Chili Bowl",
+    "Track": "Tulsa Expo Center", "Cars": ["Dirt Midget"],
+    "CarClasses": ["Dirt Midget"],
+    "Categories": ["Dirt Oval", "Special Events"],
+    "FirstDate": "2026-12-15", "LastDate": "2026-12-20"
+  },
+  {
+    "Id": "2026-pcc-vir", "Name": "Production Car Challenge at VIR",
+    "Track": "Virginia International Raceway – Grand Course", "Cars": ["Production Car Challenge Cars"],
+    "CarClasses": ["Production Car Challenge"],
+    "RaceMinutes": 240,
+    "Categories": ["Sports Car", "Special Events", "Endurance"],
+    "FirstDate": "2026-12-18", "LastDate": "2026-12-19"
+  }
+]
