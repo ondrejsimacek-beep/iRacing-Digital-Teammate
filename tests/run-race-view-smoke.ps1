@@ -9,7 +9,7 @@ $smoke = Join-Path $output 'RaceViewSmoke.exe'
     ('/resource:' + (Join-Path $root 'race-schedule.json') + ',RaceSchedule') `
     ('/resource:' + (Join-Path $root 'season-schedule.json') + ',SeasonSchedule') `
     (Join-Path $root 'LauncherCore.cs') (Join-Path $root 'LauncherForm.cs') `
-    (Join-Path $root 'RaceSchedule.cs') (Join-Path $root 'RaceView.cs') (Join-Path $PSScriptRoot 'RaceViewSmoke.cs')
+    (Join-Path $root 'RaceSchedule.cs') (Join-Path $root 'RaceCalendarFeed.cs') (Join-Path $root 'RaceView.cs') (Join-Path $PSScriptRoot 'RaceViewSmoke.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Race view smoke build failed.' }
 & $smoke (Join-Path $output 'races.png')
 if ($LASTEXITCODE -ne 0) { throw 'Race view smoke failed.' }

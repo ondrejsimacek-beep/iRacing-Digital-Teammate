@@ -70,8 +70,13 @@ show individual UTC slots converted to local time. The list displays race length
 in minutes or laps and a countdown wherever the next start can be determined.
 Reminders follow the published registration opening time when available. For a
 specific start without a registration time, users can set a reminder 30 minutes
-before the race. The calendar is a snapshot and excludes
+before the race. The calendar excludes
 live Hosted and private league sessions.
+
+Use **Obnovit rozpis** to fetch the published calendar immediately. Teammate
+checks once a day while running, including at startup if a check is due. After
+a successful download it keeps a local copy for offline use. The bundled
+schedule is available when there is no readable download.
 To add or correct entries, copy `race-schedule.json` from the repository into
 the folder opened by **Open config**, edit it, and restart Teammate. Entries with
 the same ID replace bundled entries. Keep IDs stable when correcting the same
@@ -79,7 +84,7 @@ slot and specify exact times in UTC. See the
 [official Special Events calendar](https://www.iracing.com/special-events/) and
 [Creventic 992 event details](https://www.iracing.com/this-week-iracing-creventic-992-endurance-cup-special-event/).
 
-To update the bundled season, review the
+To update the season feed, review the
 [official season PDF](https://members-assets.iracing.com/public/schedulepdf/SeasonSchedule.pdf)
 and run `node tools/import-season-schedule.cjs <pdf-extraction.json> <weekly-cars.json>`.
 The Season 4 inputs were the
@@ -87,6 +92,10 @@ The Season 4 inputs were the
 and [weekly car and track corrections](https://github.com/SpeedoMacMuffin/iracingSchedule/blob/8aee0af3b1f0c55c78cc4d5e663a57ef8b1eb739/schedule.json)
 for the three rotating-car series and rounds for AMSOIL USAC. The importer uses the published frequency for
 timeslots. Simulated dates and times in the PDF refer to in-sim conditions.
+Merge the generated `season-schedule.json` and any updates to the special
+events in `race-schedule.json` into `main`. Supported Teammate versions will
+retrieve both files from the same commit. A release tag and a new installer are
+unnecessary for data changes.
 
 ## Supported software
 

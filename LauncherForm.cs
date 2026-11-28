@@ -305,7 +305,7 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
 
             automaticUpdateTimer = new System.Windows.Forms.Timer();
             automaticUpdateTimer.Interval = 60 * 60 * 1000;
-            automaticUpdateTimer.Tick += delegate { StartAutomaticUpdateCheck(); };
+            automaticUpdateTimer.Tick += CheckForAutomaticUpdates;
             if (!previewMode) automaticUpdateTimer.Start();
 
             if (!previewMode) InitializeTray();
@@ -321,7 +321,7 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
                     BeginInvoke(new MethodInvoker(delegate { MinimizeToTray(false); }));
                 }
                 if (!previewMode)
-                    BeginInvoke(new MethodInvoker(StartAutomaticUpdateCheck));
+                    BeginInvoke(new MethodInvoker(delegate { CheckForAutomaticUpdates(this, EventArgs.Empty); }));
             };
         }
 
@@ -546,6 +546,12 @@ namespace DigitalDownforceSimRacing.IRacingTeammate
         {
             ClearPendingUpdate();
             CheckForUpdates(false);
+        }
+
+        private void CheckForAutomaticUpdates(object sender, EventArgs e)
+        {
+            raceView.CheckCalendar(true);
+            StartAutomaticUpdateCheck();
         }
 
         private void StartAutomaticUpdateCheck()
